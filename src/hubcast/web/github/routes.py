@@ -340,13 +340,18 @@ async def _delete_ref_once(
 async def _config_content_changed(gh: GitHubClient, push: dict[str, Any]) -> bool:
     """Whether the repo config differs between the push's before and after commits."""
     before = push.get("before")
-    # a brand new ref has no previous commit to read from
-    before_config = (
-        None
-        if not before or before == NULL_SHA
-        else await gh.get_repo_config(ref=before)
-    )
+
+    # new refs don't have previous commits
+    # GH signals this via a missing `before` or the forty-zero NULL_SHA
+    if not before or before == NULL_SHA:
+        before_config = None
+    else:
+        # if config is not present at `before`, before_config will be set to None
+        before_config = await gh.get_repo_config(ref=before)
+
+    # read the config at the push's final commit; None if the file is absent
     after_config = await gh.get_repo_config(ref=push["after"])
+
     return before_config != after_config
 
 
