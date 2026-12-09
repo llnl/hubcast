@@ -103,8 +103,11 @@ async def test_pipeline_status_mapping(
     if should_relay:
         assert "Relayed pipeline status" in caplog.text
         assert any(
-            hasattr(record, "status") and record.status == github_status
+            getattr(record, "check_status", None) == github_status
             for record in caplog.records
+        )
+        assert any(
+            getattr(record, "check_name", None) == "ci" for record in caplog.records
         )
         commit, name, status = mock_gh.set_check_status.call_args[0][:3]
         assert commit == "test-sha"
@@ -259,6 +262,11 @@ async def test_job_commit_resolution(
 
     if should_relay:
         assert "Relayed job status" in caplog.text
+        assert any(
+            getattr(record, "check_name", None) == expected_name
+            for record in caplog.records
+        )
+        assert any(hasattr(record, "check_status") for record in caplog.records)
         commit, name, _ = mock_gh.set_check_status.call_args[0][:3]
         assert commit == expected_commit
         assert name == expected_name
