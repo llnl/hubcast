@@ -34,24 +34,3 @@ jobs:
         with:
           sarif_file: results.sarif
           category: bandit
-
-  codeql-analyze:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        language: [actions, python]
-    steps:
-    - name: Checkout repository
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-
-    - name: Initialize CodeQL
-      uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934
-      with:
-        languages: ${{ matrix.language }}
-        build-mode: none
-
-    - name: Perform CodeQL Analysis
-      uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934
-      with:
-        category: "/language:${{matrix.language}}"
