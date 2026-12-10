@@ -44,6 +44,7 @@ from hubcast.web.github.routes import (
     respond_comment,
     router,
     sync_branch,
+    sync_pr,
     sync_pr_event,
     validate_config_change,
 )
@@ -673,6 +674,61 @@ async def test_sync_pr_skips_internal(
     assert "Skipped PR sync - internal branch synced on push" in caplog.text
     mock_repligit_ops["send_pack"].assert_not_called()
     mock_gl.create_mr.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_sync_pr_force_sync_internal_branch(
+    mock_pr_event, mock_gh, mock_gl, mock_repligit_ops, caplog
+):
+    """Approving an internal branch syncs the commit."""
+    pull_request = mock_pr_event.data["pull_request"]
+    pull_request["head"]["repo"]["full_name"] = "owner/repo"
+    pull_request["head"]["repo"]["private"] = False
+    mock_repligit_ops["ls_remote"].return_value = {
+        "refs/heads/feature-branch": "old-sha"
+    }
+
+    await sync_pr(
+        pull_request,
+        mock_gh,
+        mock_gl,
+        "gl-user",
+        src_repo_private=False,
+        want_sha="approved-sha",
+        default_branch="main",
+        force_sync=True,
+    )
+
+    assert "Skipped PR sync - internal branch synced on push" not in caplog.text
+    mock_repligit_ops["send_pack"].assert_called_once()
+    assert mock_repligit_ops["send_pack"].call_args.args[3] == "approved-sha"
+
+
+@pytest.mark.asyncio
+async def test_sync_pr_force_sync_internal_branch_up_to_date(
+    mock_pr_event, mock_gh, mock_gl, mock_repligit_ops, caplog
+):
+    """An approval for an internal branch that already points at the approved commit does not resend it."""
+    pull_request = mock_pr_event.data["pull_request"]
+    pull_request["head"]["repo"]["full_name"] = "owner/repo"
+    pull_request["head"]["repo"]["private"] = False
+    mock_repligit_ops["ls_remote"].return_value = {
+        "refs/heads/feature-branch": "approved-sha"
+    }
+
+    await sync_pr(
+        pull_request,
+        mock_gh,
+        mock_gl,
+        "gl-user",
+        src_repo_private=False,
+        want_sha="approved-sha",
+        default_branch="main",
+        force_sync=True,
+    )
+
+    assert "Skipped PR sync - already up-to-date" in caplog.text
+    mock_repligit_ops["send_pack"].assert_not_called()
 
 
 @pytest.mark.asyncio
