@@ -413,6 +413,7 @@ async def sync_branch(
                 gh_repo=src_repo_name,
                 gh_check=repo_config.check_name,
                 check_types=repo_config.check_types,
+                ignore_external_statuses=repo_config.ignore_external_statuses,
             )
         except WebhookPermissionError as exc:
             # the user is not a maintainer and we need to tell them to push config changes with higher permissions

@@ -30,6 +30,10 @@ Repo:
   #   [child-pipelines, jobs] - child pipeline and job statuses, plus overall pipeline status
   check_types: [pipeline]
 
+  # Optional: do not report CI statuses triggered from another
+  # GitLab project via multi-project pipelines (default: false)
+  ignore_external_statuses: false
+
   # Optional: delete branches from destination when source PR is closed (default: true)
   delete_closed: true
 
