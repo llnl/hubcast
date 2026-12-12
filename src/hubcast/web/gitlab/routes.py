@@ -42,6 +42,20 @@ router = GitLabRouter()
 
 # STATUS RELAYS
 
+
+def _is_external_pipeline(data: dict[str, Any]) -> bool:
+    """Return True if the pipeline or job was triggered from another GitLab project.
+
+    https://docs.gitlab.com/ci/pipelines/downstream_pipelines
+    """
+    # will be populated if there's an upstream pipeline
+    source_pipeline = data.get("source_pipeline")
+    if not source_pipeline:
+        return False
+    upstream_project_id = source_pipeline["project"]["id"]
+    return upstream_project_id != data["project"]["id"]
+
+
 # To post status back to GitHub, we need to find the sha of the source commit from GitLab.
 # This is trivial for regular pipelines but requires extra checks for MR pipelines.
 # GitLab creates two types of MR pipelines:
@@ -57,6 +71,7 @@ async def pipeline_status_relay(
     gh_check_name: str,
     check_types: list,
     *args,
+    ignore_external_statuses: bool = False,
     **kwargs,
 ) -> None:
     """Relay status of a GitLab pipeline back to GitHub."""
@@ -78,6 +93,10 @@ async def pipeline_status_relay(
 
     event_type = "child-pipelines" if is_child_pipeline else "pipeline"
     if event_type not in check_types:
+        return
+
+    if ignore_external_statuses and _is_external_pipeline(event.data):
+        log.info("Skipped external pipeline status relay")
         return
 
     if event.data.get("merge_request"):
@@ -120,6 +139,7 @@ async def job_status_relay(
     gh_check_name: str,
     check_types: list,
     *args,
+    ignore_external_statuses: bool = False,
     **kwargs,
 ) -> None:
     """Relay status of a GitLab job back to GitHub."""
@@ -142,6 +162,10 @@ async def job_status_relay(
     project = event.data["project"]["path_with_namespace"]
     ref = event.data.get("ref", "")
     sha = event.data["sha"]
+
+    if ignore_external_statuses and _is_external_pipeline(event.data):
+        log.info("Skipped external job status relay", extra={"status": status})
+        return
 
     if ref.startswith("refs/merge-requests/") and ref.endswith("/merge"):
         # MR merge jobs use a synthetic merge commit, so report the source

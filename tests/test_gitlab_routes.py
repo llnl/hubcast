@@ -306,3 +306,54 @@ async def test_job_allow_failure_neutral_status(base_job_event, mock_gh, mock_gl
     # check title includes allowed failure message
     kwargs = mock_gh.set_check_status.call_args[1]
     assert "allowed to fail" in kwargs["title"]
+
+
+### EXTERNAL STATUS TESTS
+
+
+def external_pipeline_data(source_pipeline=None):
+    """Pipeline event data for a pipeline in project id 1."""
+    data = {
+        "object_attributes": {
+            "id": 123,
+            "sha": "test-sha",
+            "status": "success",
+            "url": "https://gitlab.com/org/app/-/pipelines/123",
+            "source": "pipeline",
+        },
+        "project": {"id": 1, "path_with_namespace": "org/app"},
+    }
+    if source_pipeline is not None:
+        data["source_pipeline"] = source_pipeline
+    return data
+
+
+def upstream_pipeline(project_id):
+    return {"project": {"id": project_id, "path_with_namespace": f"org/{project_id}"}}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "ignore,source_pipeline,should_relay",
+    [
+        (False, upstream_pipeline(2), True),
+        (True, upstream_pipeline(2), False),
+        (True, upstream_pipeline(1), True),
+        (True, None, True),
+    ],
+)
+async def test_pipeline_relay_respects_ignore_external_statuses(
+    ignore, source_pipeline, should_relay, mock_gh, mock_gl
+):
+    event = make_event(external_pipeline_data(source_pipeline))
+
+    await pipeline_status_relay(
+        event,
+        mock_gh,
+        mock_gl,
+        "ci",
+        ["pipeline"],
+        ignore_external_statuses=ignore,
+    )
+
+    assert mock_gh.set_check_status.called is should_relay
