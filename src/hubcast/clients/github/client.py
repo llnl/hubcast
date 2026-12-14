@@ -1,4 +1,5 @@
 import logging
+import urllib.parse
 from typing import Any
 
 import aiohttp
@@ -60,6 +61,7 @@ class GitHubClient:
         title: str,
         summary: str = "",  # github does not accept None values for this field
         details_url: str | None = None,
+        actions: list[dict[str, str]] | None = None,
     ) -> None:
         """
         Set the status of a GitHub check.
@@ -78,6 +80,8 @@ class GitHubClient:
             This message will be shown on the check's detail page.
         details_url: str, optional
             This URL will be included on the check's detail page to point users to external information.
+        actions: list, optional
+            Buttons to show on the check's detail page. An identical completed check is not posted again.
 
         """
         # construct upload payload
@@ -89,9 +93,18 @@ class GitHubClient:
         payload["output"] = {"title": title, "summary": summary}
         if details_url is not None:
             payload["details_url"] = details_url
+        if actions is not None:
+            payload["actions"] = actions
 
         # for success and failure status write out a conclusion
-        if status in ("skipped", "success", "failure", "cancelled", "neutral"):
+        if status in (
+            "skipped",
+            "success",
+            "failure",
+            "cancelled",
+            "neutral",
+            "action_required",
+        ):
             payload["status"] = "completed"
             payload["conclusion"] = status
         else:
@@ -104,8 +117,10 @@ class GitHubClient:
         async with aiohttp.ClientSession() as session:
             gh = GitHubAPI(session, self.requester, oauth_token=gh_token)
 
-            # get a list of the checks on a commit
-            url = f"/repos/{self.repo_owner}/{self.repo_name}/commits/{ref}/check-runs"
+            # get the checks on a commit with this name, filtering server side as
+            # the results are paginated
+            query = urllib.parse.urlencode({"check_name": check_name})
+            url = f"/repos/{self.repo_owner}/{self.repo_name}/commits/{ref}/check-runs?{query}"
             data = await gh.getitem(url)
 
             # search for existing check with GH_CHECK_NAME
@@ -114,6 +129,15 @@ class GitHubClient:
                 if check["name"] == check_name:
                     existing_check = check
                     break
+
+            # GitLab repeats manual jobs in every pipeline event, avoid duplicate checks
+            if (
+                actions
+                and existing_check
+                and existing_check.get("conclusion") == status
+                and existing_check.get("details_url") == details_url
+            ):
+                return
 
             # create a new check if no previous check is found, or if the previous
             # existing check was marked as completed. (This allows to check re-runs.)

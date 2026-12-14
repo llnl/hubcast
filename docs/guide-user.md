@@ -108,6 +108,10 @@ To resolve this without making changes to the configuration, a user with the mai
 
 Hubcast may mirror changes via a force push, depending on the state of your repositories. To avoid issues, you may wish to disable the default force push branch protection rules on the destination repository.
 
+## Manual jobs
+
+With `jobs` in `check_types`, each manual job appears as a check with a **Run job** button on its detail page.
+
 ## Hubcast bot
 Depending on the setup of your Hubcast installation, you can request assistance from the bot by tagging an account (e.g., `@lc-hubcast help`) or the default `/hubcast help` in a PR/MR comment.
 

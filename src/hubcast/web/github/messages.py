@@ -40,6 +40,9 @@ WEBHOOK_PERMISSION_DENIED_TITLE = (
 )
 WEBHOOK_PERMISSION_DENIED_SUMMARY = 'Hubcast was unable to propagate changes to its configuration due to insufficient permissions on the destination repository. Users who push changes to Hubcast configuration files must have at least the "maintainer" role on the destination repository.\nTo correct this, a user with the maintainer role can push a commit with `[hubcast config]` in the message or a commit with additional changes to the Hubcast configuration file.'
 
+MANUAL_JOB_TITLE = "Manual job waiting to be started"
+PLAY_JOB_ACTION = "play"
+
 CONFIG_DOCS_URL = (
     "https://github.com/llnl/hubcast/blob/main/docs/guide-user.md#configuration"
 )

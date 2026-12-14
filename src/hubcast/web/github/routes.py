@@ -27,12 +27,14 @@ from hubcast.web.github.messages import (
     HOOK_DECLINED_TITLE,
     INTERNAL_ERROR_SUMMARY,
     INTERNAL_ERROR_TITLE,
+    MANUAL_JOB_TITLE,
     PERMISSION_DENIED_DELETE_LOG_MSG,
     PERMISSION_DENIED_STATUSES,
     PERMISSION_DENIED_SUMMARY,
     PERMISSION_DENIED_SYNC_LOG_MSG,
     PERMISSION_DENIED_TITLE,
     PIPELINE_FAILED_MSG,
+    PLAY_JOB_ACTION,
     REPO_NOT_FOUND_DELETE_LOG_MSG,
     REPO_NOT_FOUND_STATUS,
     REPO_NOT_FOUND_SUMMARY,
@@ -913,6 +915,49 @@ async def _fail_check_from_pipeline_error(
     )
 
 
+@router.register("check_run", action="requested_action")
+async def run_manual_job(
+    event: sansio.Event,
+    gh: GitHubClient,
+    gl: GitLabClient,
+    gl_user: str,
+    *arg,
+    **kwargs,
+) -> None:
+    """
+    Handles a user clicking the "Run job" button on the check run of a manual GitLab job.
+    See https://docs.github.com/en/webhooks/webhook-events-and-payloads?actionType=requested_action#check_run.
+    """
+    check_run_commit = event.data["check_run"]["head_sha"]
+    details_url = event.data["check_run"]["details_url"]
+    identifier = event.data["requested_action"]["identifier"]
+    update_log_context(
+        check_run_commit=check_run_commit, check_run_id=event.data["check_run"]["id"]
+    )
+
+    job_match = JOB_DETAILS_URL_RE.search(details_url)
+    if identifier != PLAY_JOB_ACTION or not job_match:
+        log.warning("Skipped unrecognized check action")
+        return
+
+    try:
+        repo_config = await get_repo_config(gh)
+    except RepoConfigError as exc:
+        await report_config_error(gh, check_run_commit, exc)
+        return
+
+    job_id = int(job_match.group(1))
+    update_log_context(job_id=job_id)
+    try:
+        await gl.play_job(repo_config.dest_fullname, job_id)
+    except BadRequest as exc:
+        await _fail_check_from_pipeline_error(
+            gh, repo_config.check_name, check_run_commit, exc
+        )
+        return
+    log.info("Started manual job for check run")
+
+
 @router.register("check_run", action="rerequested")
 async def rerun_check(
     event: sansio.Event,
@@ -952,6 +997,10 @@ async def rerun_check(
     if job_match:
         job_id = int(job_match.group(1))
         update_log_context(job_id=job_id)
+        output = event.data["check_run"].get("output") or {}
+        # check if it's been run before by comparing against title indicating status
+        if output.get("title") == MANUAL_JOB_TITLE:
+            return
         try:
             await gl.retry_job(dest_fullname, job_id)
         except BadRequest as exc:
