@@ -11,12 +11,14 @@ from hubcast import retry
 from hubcast.account_map import FileMap
 from hubcast.account_map.abc import AccountMap
 from hubcast.account_map.file import FileMapError
+from hubcast.account_map.gitlab_oauth import GitlabOauthMap
 from hubcast.clients.github import GitHubClientFactory
 from hubcast.clients.gitlab import GitLabClientFactory
 from hubcast.config import (
     Config,
     ConfigError,
     FileAccountMapConfig,
+    GitlabOauthAccountMapConfig,
     LDAPAccountMapConfig,
     load_config,
 )
@@ -94,6 +96,14 @@ def initialize_account_map(conf: Config) -> AccountMap:
                 ldap_config.bind_dn,
                 ldap_config.bind_password,
                 ldap_config.timeout,
+            )
+
+        case GitlabOauthAccountMapConfig() as oauth_config:
+            return GitlabOauthMap(
+                gitlab_url=conf.gl.url,
+                access_token=oauth_config.access_token,
+                oauth_provider=oauth_config.provider,
+                requester=REQUESTER,
             )
 
 

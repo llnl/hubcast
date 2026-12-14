@@ -4,7 +4,7 @@ import yaml
 
 from hubcast.exceptions import HubcastError
 
-from .abc import AccountMap
+from .abc import AccountMap, SourceUser
 
 
 class FileMapError(HubcastError):
@@ -45,8 +45,8 @@ class FileMap(AccountMap):
         except (KeyError, TypeError) as e:
             raise FileMapError(f"File map missing Users section. path={path}") from e
 
-    async def __call__(self, source_user: str) -> str | None:
+    async def __call__(self, source_user: SourceUser) -> str | None:
         """
         Return the destination forge user for a source forge user if one exists.
         """
-        return self.users.get(source_user)
+        return self.users.get(source_user.login)

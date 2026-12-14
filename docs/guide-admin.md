@@ -97,6 +97,14 @@ When an internal user submits a PR to a GitHub repo, the account map will find t
 
 It is up to your organization how to propagate the source forge identities; the LDAP server will need an attribute like `githubId` to perform the mapping.
 
+### GitLab OAuth mapper
+
+If your destination GitLab instance has the source forge set up as an [OmniAuth provider](https://docs.gitlab.com/integration/omniauth), Hubcast can use the accounts your users have linked.
+
+For instance, when a user performs an action on GitHub, Hubcast asks GitLab for the account linked to that user's numeric GitHub ID. Users who haven't linked their accounts are treated the same as users missing from any other account map.
+
+This requires an access token with the `read_api` scope, created by a GitLab administrator. It is configured separately from `HC_GL_TOKEN`.
+
 ## Configuration
 
 Hubcast is configured via environment variables. The full set of current options are documented below.
@@ -111,7 +119,7 @@ Hubcast is configured via environment variables. The full set of current options
 
 For details on how to configure each option, see the [account map](#account-maps) documentation.
 
-- `HC_ACCOUNT_MAP_TYPE`: options: `file`, `ldap`
+- `HC_ACCOUNT_MAP_TYPE`: options: `file`, `ldap`, `gitlab_oauth`
 
 If using the `file` map:
 
@@ -129,6 +137,13 @@ If using the `ldap` map:
 - `HC_ACCOUNT_MAP_TIMEOUT`: timeout in seconds for LDAP operations (optional, default `5`)
 
 If no bind credentials are specified, the mapper will attempt a SASL/GSSAPI (e.g., Kerberos) bind.
+
+If using the `gitlab_oauth` map:
+
+- `HC_ACCOUNT_MAP_ACCESS_TOKEN`: a GitLab administrator's access token with the `read_api` scope
+- `HC_ACCOUNT_MAP_PROVIDER`: the name of the OmniAuth provider on GitLab that users link their accounts with (e.g., `github`)
+
+The GitLab instance queried is the one set in `HC_GL_URL`.
 
 ### Source forge settings
 
