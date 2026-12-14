@@ -45,6 +45,7 @@ class GitLabHandler:
             gh_check_name = routing_token.gh_check
 
             relayed_check_types = routing_token.check_types
+            relayed_ignore_external = routing_token.ignore_external_statuses
 
             body = await request.read()
 
@@ -75,6 +76,7 @@ class GitLabHandler:
                     gitlab_client,
                     gh_check_name,
                     relayed_check_types,
+                    ignore_external_statuses=relayed_ignore_external,
                 ),
             )
 

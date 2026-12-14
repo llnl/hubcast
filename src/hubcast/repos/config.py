@@ -27,6 +27,9 @@ class RepoConfig(BaseModel):
     # via setting one or more of "pipeline", "child-pipelines" and/or "jobs"
     check_types: list[Literal["pipeline", "child-pipelines", "jobs"]] = ["pipeline"]
 
+    # Do not report statuses for pipelines or jobs that were triggered via multi project pipelines
+    ignore_external_statuses: bool = False
+
     # Create GitLab MRs that mirror GitHub PRs to allow users to test
     # synthetic merge commits between the branch and the default branch
     create_mr: bool = False
