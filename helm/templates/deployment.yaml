@@ -80,6 +80,12 @@ spec:
         {{- end }}
         {{- end }}
 
+        {{- if eq .Values.hubcast.accountMapType "gitlab_oauth" }}
+        # GitLab OAuth Account Map Settings
+        - name: HC_ACCOUNT_MAP_PROVIDER
+          value: {{ .Values.hubcast.gitlabOauth.provider | quote }}
+        {{- end }}
+
         # GitHub Settings
         - name: HC_GH_APP_ID
           value: {{ .Values.hubcast.github.appId | quote }}
