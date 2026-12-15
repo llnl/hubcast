@@ -138,9 +138,10 @@ def load_config() -> Config:
         errors = []
         for err in e.errors(include_url=False, include_input=False):
             loc = err["loc"]
-            # settings are only 2 levels deep, so a 3rd part is the account map type
-            if len(loc) == 3:
-                loc = (loc[0], loc[2])
+            # pydantic adds the account map type (e.g. "ldap") to the location,
+            # but it is not part of the variable name
+            if loc[0] == "account_map" and len(loc) > 2:
+                loc = (loc[0], *loc[2:])
             env_var = prefix + (delimiter or "_").join(map(str, loc)).upper()
             errors.append(f"  {env_var}: {err['msg']}")
 
