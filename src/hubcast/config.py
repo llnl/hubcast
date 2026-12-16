@@ -137,7 +137,12 @@ def load_config() -> Config:
 
         errors = []
         for err in e.errors(include_url=False, include_input=False):
-            env_var = prefix + (delimiter or "_").join(map(str, err["loc"])).upper()
+            loc = err["loc"]
+            # pydantic adds the account map type (e.g. "ldap") to the location,
+            # but it is not part of the variable name
+            if loc[0] == "account_map" and len(loc) > 2:
+                loc = (loc[0], *loc[2:])
+            env_var = prefix + (delimiter or "_").join(map(str, loc)).upper()
             errors.append(f"  {env_var}: {err['msg']}")
 
         error_msg = "Configuration validation failed:\n" + "\n".join(errors)
