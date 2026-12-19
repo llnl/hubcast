@@ -24,11 +24,13 @@ from hubcast.web.github.messages import (
     HOOK_DECLINED_TITLE,
     INTERNAL_ERROR_SUMMARY,
     INTERNAL_ERROR_TITLE,
+    MANUAL_JOB_TITLE,
     PERMISSION_DENIED_DELETE_LOG_MSG,
     PERMISSION_DENIED_SUMMARY,
     PERMISSION_DENIED_SYNC_LOG_MSG,
     PERMISSION_DENIED_TITLE,
     PIPELINE_FAILED_MSG,
+    PLAY_JOB_ACTION,
     REPO_NOT_FOUND_DELETE_LOG_MSG,
     REPO_NOT_FOUND_SUMMARY,
     REPO_NOT_FOUND_SYNC_LOG_MSG,
@@ -43,6 +45,7 @@ from hubcast.web.github.routes import (
     rerun_check,
     respond_comment,
     router,
+    run_manual_job,
     sync_branch,
     sync_pr,
     sync_pr_event,
@@ -1772,6 +1775,25 @@ async def test_rerun_check_job_retry(
 
 
 @pytest.mark.asyncio
+async def test_rerun_check_manual_job_waiting_not_retried(
+    mock_check_run_event, mock_gh, mock_gl, mock_repligit_ops
+):
+    """A rerequest on a manual job that hasn't started should not retry it."""
+
+    mock_check_run_event.data["check_run"]["details_url"] = (
+        "https://gitlab.example.com/owner/repo/-/jobs/789"
+    )
+    mock_check_run_event.data["check_run"]["output"] = {"title": MANUAL_JOB_TITLE}
+
+    await rerun_check(
+        event=mock_check_run_event, gh=mock_gh, gl=mock_gl, gl_user="gl-user"
+    )
+
+    mock_gl.retry_job.assert_not_called()
+    mock_gh.set_check_status.assert_not_called()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "details_url",
     [
@@ -1904,3 +1926,58 @@ async def test_rerun_check_pipeline_retry_other_error_raises(
         await rerun_check(
             event=mock_check_run_event, gh=mock_gh, gl=mock_gl, gl_user="gl-user"
         )
+
+
+# Tests for run_manual_job
+
+
+@pytest.fixture
+def mock_action_event(mock_check_run_event):
+    """Mocked check run requested_action for a manual job."""
+    mock_check_run_event.data["check_run"]["details_url"] = (
+        "https://gitlab.example.com/owner/repo/-/jobs/789"
+    )
+    mock_check_run_event.data["requested_action"] = {"identifier": PLAY_JOB_ACTION}
+    return mock_check_run_event
+
+
+@pytest.mark.asyncio
+async def test_run_manual_job_plays_job(
+    mock_action_event, mock_gh, mock_gl, mock_repligit_ops, caplog
+):
+    """Clicking Run job should play the job named in the check's details_url."""
+
+    await run_manual_job(mock_action_event, mock_gh, mock_gl, "gl-user")
+
+    mock_gl.play_job.assert_awaited_once_with("owner/repo", 789)
+    mock_gh.set_check_status.assert_not_called()
+    assert "Started manual job for check run" in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "identifier,details_url",
+    [
+        ("other", "https://gitlab.example.com/owner/repo/-/jobs/789"),
+        (PLAY_JOB_ACTION, "https://gitlab.example.com/owner/repo/-/pipelines/456"),
+        (PLAY_JOB_ACTION, ""),
+    ],
+)
+async def test_run_manual_job_unrecognized_action_skipped(
+    identifier,
+    details_url,
+    mock_action_event,
+    mock_gh,
+    mock_gl,
+    mock_repligit_ops,
+    caplog,
+):
+    """Unknown actions or non-job check runs should be ignored."""
+
+    mock_action_event.data["requested_action"]["identifier"] = identifier
+    mock_action_event.data["check_run"]["details_url"] = details_url
+
+    await run_manual_job(mock_action_event, mock_gh, mock_gl, "gl-user")
+
+    mock_gl.play_job.assert_not_called()
+    assert "Skipped unrecognized check action" in caplog.text
