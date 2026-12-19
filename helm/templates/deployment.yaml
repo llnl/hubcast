@@ -84,6 +84,14 @@ spec:
         # GitLab OAuth Account Map Settings
         - name: HC_ACCOUNT_MAP_PROVIDER
           value: {{ .Values.hubcast.gitlabOauth.provider | quote }}
+        {{- if .Values.hubcast.gitlabOauth.reuseGitlabToken }}
+        # Alias of HC_GL_TOKEN; explicit env entries take precedence over envFrom
+        - name: HC_ACCOUNT_MAP_ACCESS_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "hubcast.secretName" . }}
+              key: HC_GL_TOKEN
+        {{- end }}
         {{- end }}
 
         # GitHub Settings

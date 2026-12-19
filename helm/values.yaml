@@ -132,8 +132,12 @@ hubcast:
     timeout: 5
 
   # GitLab OAuth-based Account Map (only used when accountMapType: "gitlab_oauth")
-  # Also requires secrets.gitlabOauthAccessToken
+  # Requires secrets.gitlabOauthAccessToken, or reuseGitlabToken: true
   gitlabOauth:
+    # Reuse secrets.gitlabToken (HC_GL_TOKEN) as the account map token instead of a separate one.
+    # Only valid when hubcast.gitlab.tokenType is "impersonation" (the token is an admin token with
+    # the api scope, which includes read_api). Also works with existingSecret.
+    reuseGitlabToken: false
     # Name of the OmniAuth provider on GitLab that users link their accounts with
     provider: "github"
 

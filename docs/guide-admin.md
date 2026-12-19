@@ -103,7 +103,9 @@ If your destination GitLab instance has the source forge set up as an [OmniAuth 
 
 For instance, when a user performs an action on GitHub, Hubcast asks GitLab for the account linked to that user's numeric GitHub ID. Users who haven't linked their accounts are treated the same as users missing from any other account map.
 
-This requires an access token with the `read_api` scope, created by a GitLab administrator. It is configured separately from `HC_GL_TOKEN`.
+This requires an access token with the `read_api` scope, created by a GitLab administrator. It is configured separately from `HC_GL_TOKEN` (`HC_ACCOUNT_MAP_ACCESS_TOKEN`), so the two can be rotated or scoped independently.
+
+If you use the `impersonation` token type, `HC_GL_TOKEN` is already an administrator token with the `api` scope, which includes `read_api`. You may set `HC_ACCOUNT_MAP_ACCESS_TOKEN` to the same value, or create a narrower `read_api` token to follow least privilege. With the `single` token type, `HC_GL_TOKEN` is typically not an administrator token, so create a separate one.
 
 ## Configuration
 
@@ -140,7 +142,7 @@ If no bind credentials are specified, the mapper will attempt a SASL/GSSAPI (e.g
 
 If using the `gitlab_oauth` map:
 
-- `HC_ACCOUNT_MAP_ACCESS_TOKEN`: a GitLab administrator's access token with the `read_api` scope
+- `HC_ACCOUNT_MAP_ACCESS_TOKEN`: a GitLab administrator's access token with the `read_api` scope. May be the same value as `HC_GL_TOKEN` when using the `impersonation` token type (see [above](#gitlab-oauth-mapper))
 - `HC_ACCOUNT_MAP_PROVIDER`: the name of the OmniAuth provider on GitLab that users link their accounts with (e.g., `github`)
 
 The GitLab instance queried is the one set in `HC_GL_URL`.
