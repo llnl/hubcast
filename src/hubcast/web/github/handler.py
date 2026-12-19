@@ -4,7 +4,7 @@ from aiohttp import web
 from aiojobs.aiohttp import spawn
 from gidgethub import sansio
 
-from hubcast.account_map.abc import AccountMap
+from hubcast.account_map.abc import AccountMap, SourceUser
 from hubcast.clients.github.client import GitHubClientFactory
 from hubcast.clients.gitlab.client import GitLabClientFactory
 from hubcast.exceptions import HubcastError
@@ -46,12 +46,13 @@ class GitHubHandler:
                 log.info("Skipping handling of event")
                 return web.Response(status=200)
 
-            github_user = event.data["sender"]["login"]
+            sender = event.data["sender"]
+            github_user = SourceUser(login=sender["login"], id=sender["id"])
             gh_repo_org = event.data["repository"]["owner"]["login"]
             gh_repo_name = event.data["repository"]["name"]
 
             update_log_context(
-                src_user=github_user,
+                src_user=github_user.login,
                 src_repo_org=gh_repo_org,
                 src_repo_name=gh_repo_name,
             )

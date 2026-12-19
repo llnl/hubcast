@@ -102,7 +102,7 @@ hubcast:
   # Extra attempts after LDAP/HTTP connection failures (disabled w/ 0)
   retries: 3
 
-  # Account Map Type: "file" or "ldap"
+  # Account Map Type: "file", "ldap", or "gitlab_oauth"
   accountMapType: "file"
 
   # File-based Account Map (only used when accountMapType: "file")
@@ -130,6 +130,16 @@ hubcast:
     bindDn: ""
     # LDAP timeout in seconds
     timeout: 5
+
+  # GitLab OAuth-based Account Map (only used when accountMapType: "gitlab_oauth")
+  # Requires secrets.gitlabOauthAccessToken, or reuseGitlabToken: true
+  gitlabOauth:
+    # Reuse secrets.gitlabToken (HC_GL_TOKEN) as the account map token instead of a separate one.
+    # Only valid when hubcast.gitlab.tokenType is "impersonation" (the token is an admin token with
+    # the api scope, which includes read_api). Also works with existingSecret.
+    reuseGitlabToken: false
+    # Name of the OmniAuth provider on GitLab that users link their accounts with
+    provider: "github"
 
   # GitHub Settings
   github:
@@ -176,6 +186,9 @@ secrets:
 
   # LDAP Bind Password (optional, only needed if using LDAP with authenticated bind)
   ldapBindPassword: ""
+
+  # GitLab administrator token with read_api scope (only needed for the gitlab_oauth map)
+  gitlabOauthAccessToken: ""
 
 # Existing secret name (if you want to use an existing secret instead of creating one)
 # When set, the chart will not create a secret and will use this one instead

@@ -32,7 +32,7 @@ def mock_request():
 
     request = AsyncMock()
     request.read = AsyncMock(
-        return_value=b'{"sender": {"login": "user"}, "repository": {"owner": {"login": "owner"}, "name": "repo"}}'
+        return_value=b'{"sender": {"login": "user", "id": 1}, "repository": {"owner": {"login": "owner"}, "name": "repo"}}'
     )
 
     request.headers = {
@@ -70,7 +70,7 @@ async def test_handle_valid_webhook(handler, mock_request):
             event="push",
             delivery_id="123",
             data={
-                "sender": {"login": "user"},
+                "sender": {"login": "user", "id": 1},
                 "repository": {"owner": {"login": "owner"}, "name": "repo"},
             },
         )
@@ -90,7 +90,7 @@ async def test_handle_unauthorized(handler, mock_request):
             event="push",
             delivery_id="123",
             data={
-                "sender": {"login": "user"},
+                "sender": {"login": "user", "id": 1},
                 "repository": {"owner": {"login": "owner"}, "name": "repo"},
             },
         )
@@ -110,7 +110,7 @@ async def test_handle_installation_events(handler, mock_request, event_type):
             event=event_type,
             delivery_id="123",
             data={
-                "sender": {"login": "user"},
+                "sender": {"login": "user", "id": 1},
                 "repository": {"owner": {"login": "owner"}, "name": "repo"},
             },
         )
