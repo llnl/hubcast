@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from hubcast.exceptions import HubcastError
+from hubcast.web.github.messages import MANUAL_JOB_TITLE, PLAY_JOB_ACTION
 from hubcast.web.gitlab.routes import (
     GitLabRouter,
     job_status_relay,
@@ -357,3 +358,75 @@ async def test_pipeline_relay_respects_ignore_external_statuses(
     )
 
     assert mock_gh.set_check_status.called is should_relay
+
+
+### MANUAL JOB TESTS
+
+
+def manual_pipeline_data(builds, source="", status="manual"):
+    """Pipeline event data carrying the given builds."""
+    return {
+        "object_attributes": {
+            "id": 123,
+            "sha": "test-sha",
+            "status": status,
+            "url": "https://gitlab.com/org/repo/-/pipelines/123",
+            "source": source,
+            "name": "child",
+        },
+        "project": {
+            "path_with_namespace": "org/repo",
+            "web_url": "https://gitlab.com/org/repo",
+        },
+        "builds": builds,
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "allow_failure,expected_status",
+    [(False, "action_required"), (True, "neutral")],
+)
+async def test_manual_job_relayed_with_play_action(
+    allow_failure, expected_status, mock_gh, mock_gl
+):
+    """A manual build should get a check with a Run job button."""
+    builds = [
+        {"id": 1, "name": "deploy", "status": "manual", "allow_failure": allow_failure},
+        {"id": 2, "name": "build", "status": "success"},
+    ]
+    event = make_event(manual_pipeline_data(builds))
+
+    await pipeline_status_relay(event, mock_gh, mock_gl, "ci", ["jobs"])
+
+    mock_gh.set_check_status.assert_awaited_once()
+    args, kwargs = mock_gh.set_check_status.call_args
+    assert args == ("test-sha", "ci / deploy", expected_status)
+    assert kwargs["title"] == MANUAL_JOB_TITLE
+    assert kwargs["details_url"] == "https://gitlab.com/org/repo/-/jobs/1"
+    assert [a["identifier"] for a in kwargs["actions"]] == [PLAY_JOB_ACTION]
+
+
+@pytest.mark.asyncio
+async def test_manual_jobs_require_jobs_check_type(mock_gh, mock_gl):
+    """Manual jobs are only relayed when "jobs" is in check_types."""
+    builds = [{"id": 1, "name": "deploy", "status": "manual"}]
+    event = make_event(manual_pipeline_data(builds))
+
+    await pipeline_status_relay(event, mock_gh, mock_gl, "ci", ["pipeline"])
+
+    mock_gh.set_check_status.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_job_in_child_pipeline_check_name(base_job_event, mock_gh, mock_gl):
+    """Job checks in child pipelines are named "<check> / <child> / <job>"."""
+    mock_gl.get_pipeline = AsyncMock(
+        return_value={"source": "parent_pipeline", "name": "child"}
+    )
+    base_job_event["pipeline_id"] = 5
+    event = make_event(base_job_event)
+
+    await job_status_relay(event, mock_gh, mock_gl, "ci", ["jobs", "child-pipelines"])
+
+    assert mock_gh.set_check_status.call_args.args[1] == "ci / child / test-job"

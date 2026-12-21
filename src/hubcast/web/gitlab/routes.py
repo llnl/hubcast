@@ -8,6 +8,7 @@ from hubcast.clients.github.client import GitHubClient
 from hubcast.clients.gitlab.client import GitLabClient
 from hubcast.exceptions import HubcastError
 from hubcast.logging import update_log_context
+from hubcast.web.github.messages import MANUAL_JOB_TITLE, PLAY_JOB_ACTION
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +40,47 @@ class GitLabRouter(routing.Router):
 
 
 router = GitLabRouter()
+
+
+def _job_check_name(gh_check_name: str, job_name: str, child_name: str | None) -> str:
+    """Name of a job's check: "<check name> / <child pipeline> / <job>"."""
+    name = job_name
+    if child_name:
+        name = f"{child_name} / {name}"
+    if gh_check_name:
+        name = f"{gh_check_name} / {name}"
+    return name
+
+
+async def _relay_manual_jobs(
+    gh: GitHubClient,
+    jobs: list[dict[str, Any]],
+    sha: str,
+    project_url: str,
+    gh_check_name: str,
+    child_name: str | None,
+) -> None:
+    """Post a check with a button to start it for each manual job."""
+    for job in jobs:
+        job_url = f"{project_url}/-/jobs/{job['id']}"
+        await gh.set_check_status(
+            sha,
+            _job_check_name(gh_check_name, job["name"], child_name),
+            # blocking jobs must not count as passing
+            "neutral" if job.get("allow_failure") else "action_required",
+            title=MANUAL_JOB_TITLE,
+            summary=f"[View this job on {urlparse(job_url).netloc}]({job_url})",
+            details_url=job_url,
+            actions=[
+                {
+                    "label": "Run job",
+                    "description": "Start manual job",
+                    "identifier": PLAY_JOB_ACTION,
+                }
+            ],
+        )
+        log.info("Relayed manual job", extra={"job_id": job["id"]})
+
 
 # STATUS RELAYS
 
@@ -78,9 +120,6 @@ async def pipeline_status_relay(
 
     pipeline_status = event.data["object_attributes"]["status"]
     status = GITLAB_TO_GITHUB_STATUS.get(pipeline_status)
-    if not status:
-        log.info("Skipped pipeline status relay", extra={"status": pipeline_status})
-        return
 
     pipeline_id = event.data["object_attributes"]["id"]
     pipeline_source = event.data["object_attributes"]["source"]
@@ -92,7 +131,18 @@ async def pipeline_status_relay(
     is_child_pipeline = pipeline_source == "parent_pipeline"
 
     event_type = "child-pipelines" if is_child_pipeline else "pipeline"
-    if event_type not in check_types:
+    relay_pipeline = status is not None and event_type in check_types
+
+    # manual jobs don't emit a Job Hook when they become playable, so find them here.
+    # "jobs" is required as their status is relayed by job_status_relay once started
+    manual_jobs = []
+    if "jobs" in check_types:
+        builds = event.data.get("builds", [])
+        manual_jobs = [build for build in builds if build["status"] == "manual"]
+
+    # nothing to report: neither the pipeline nor any manual jobs
+    if not relay_pipeline and not manual_jobs:
+        log.info("Skipped pipeline status relay", extra={"status": pipeline_status})
         return
 
     if ignore_external_statuses and _is_external_pipeline(event.data):
@@ -111,9 +161,24 @@ async def pipeline_status_relay(
             sha = commit_info["parent_ids"][1]
 
     pipeline_url = event.data["object_attributes"]["url"]
+    pipeline_name = event.data["object_attributes"].get("name") or pipeline_id
+
+    if manual_jobs:
+        nest = is_child_pipeline and "child-pipelines" in check_types
+        await _relay_manual_jobs(
+            gh,
+            manual_jobs,
+            sha,
+            event.data["project"]["web_url"],
+            gh_check_name,
+            pipeline_name if nest else None,
+        )
+
+    # manual jobs have been relayed if needed
+    if not relay_pipeline:
+        return
 
     if is_child_pipeline:
-        pipeline_name = event.data["object_attributes"].get("name") or pipeline_id
         name = f"{gh_check_name} / {pipeline_name}"
     else:
         name = gh_check_name
@@ -178,19 +243,19 @@ async def job_status_relay(
 
     update_log_context(job_id=job_id, job_name=job_name, sha=sha)
 
+    child_name = None
     if "child-pipelines" in check_types:
         pipeline_id = event.data["pipeline_id"]
         pipeline = await gl.get_pipeline(project, pipeline_id)
 
         pipeline_source = pipeline.get("source", "")
         if pipeline_source == "parent_pipeline":
-            pipeline_name = pipeline.get("name") or pipeline_id
-            job_name = f"{pipeline_name} / {job_name}"
+            child_name = pipeline.get("name") or pipeline_id
 
     repository_url = event.data["project"]["web_url"]
     job_url = f"{repository_url}/-/jobs/{job_id}"
 
-    name = f"{gh_check_name} / {job_name}" if gh_check_name else job_name
+    name = _job_check_name(gh_check_name, job_name, child_name)
     update_log_context(check_name=name, check_status=status)
 
     await gh.set_check_status(
