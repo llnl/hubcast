@@ -90,8 +90,20 @@ class LDAPAccountMapConfig(BaseModel):
     timeout: int = Field(default=5, gt=0)
 
 
+class GitlabOauthAccountMapConfig(BaseModel):
+    """GitLab OAuth-based account map configuration."""
+
+    type: Literal["gitlab_oauth"] = "gitlab_oauth"
+
+    # GitLab access token with read_api scope, created by an administrator
+    access_token: str
+
+    # OAuth provider used to link accounts, see https://docs.gitlab.com/integration/omniauth
+    provider: str
+
+
 AccountMapConfig = Annotated[
-    FileAccountMapConfig | LDAPAccountMapConfig,
+    FileAccountMapConfig | LDAPAccountMapConfig | GitlabOauthAccountMapConfig,
     Field(discriminator="type"),
 ]
 
@@ -113,7 +125,7 @@ class Config(BaseSettings):
     # extra attempts after transient HTTP/LDAP failures (disable with 0)
     retries: int = Field(default=3, ge=0)
 
-    # Account mapper configuration (file or ldap)
+    # Account mapper configuration (file, ldap, or gitlab_oauth)
     account_map: AccountMapConfig
 
     gh: GitHubConfig

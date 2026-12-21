@@ -166,6 +166,7 @@ helm install hubcast . -f my-values.yaml
 | `hubcast.gitlab.callbackUrl` | GitLab event callback URL | `"https://hubcast.example.com/v1/events/dest/gitlab"` |
 | `hubcast.accountMap.users` | User mappings, required when `hubcast.accountMapType` is `"file"` | `{github_user: gitlab_user}` |
 | `hubcast.ldap.*` | LDAP settings, required when `hubcast.accountMapType` is `"ldap"` | See LDAP example below |
+| `secrets.gitlabOauthAccessToken` | GitLab admin token with `read_api` scope, required when `hubcast.accountMapType` is `"gitlab_oauth"` | `""` |
 | `secrets.githubWebhookSecret` | GitHub webhook secret | `""` |
 | `secrets.githubPrivateKey` | GitHub App private key | `""` |
 | `secrets.gitlabWebhookSecret` | GitLab webhook secret | `""` |
@@ -180,7 +181,9 @@ helm install hubcast . -f my-values.yaml
 | `image.digest` | Image digest (overrides tag) | `""` |
 | `replicaCount` | Number of replicas | `1` |
 | `hubcast.port` | Application port | `8080` |
-| `hubcast.accountMapType` | `"file"` or `"ldap"` | `"file"` |
+| `hubcast.accountMapType` | `"file"`, `"ldap"`, or `"gitlab_oauth"` | `"file"` |
+| `hubcast.gitlabOauth.reuseGitlabToken` | Use `HC_GL_TOKEN` for the `gitlab_oauth` map instead of a separate token (requires an admin token, i.e. `impersonation` token type) | `false` |
+| `hubcast.gitlabOauth.provider` | OmniAuth provider name used by the `gitlab_oauth` map | `"github"` |
 | `service.type` | Service type | `ClusterIP` |
 | `service.targetPort` | Service target port name or number | `http` |
 | `ingress.enabled` | Enable Kubernetes Ingress | `false` |
@@ -234,6 +237,34 @@ hubcast:
 secrets:
   ldapBindPassword: "your-bind-password"
 ```
+
+### GitLab OAuth Account Mapping
+
+If your users link their GitHub accounts to their GitLab accounts, Hubcast can map them without a separate user list:
+
+```yaml
+hubcast:
+  accountMapType: "gitlab_oauth"
+  gitlabOauth:
+    provider: "github"
+
+secrets:
+  gitlabOauthAccessToken: "your-admin-read-api-token"
+```
+
+If you use `existingSecret`, add the token to that secret as `HC_ACCOUNT_MAP_ACCESS_TOKEN`.
+
+To reuse the main GitLab token instead (valid when `hubcast.gitlab.tokenType` is `impersonation`, since that token is already an admin token with the `api` scope), set `reuseGitlabToken` and omit `gitlabOauthAccessToken`. This also works with `existingSecret`, which then only needs `HC_GL_TOKEN`:
+
+```yaml
+hubcast:
+  accountMapType: "gitlab_oauth"
+  gitlabOauth:
+    provider: "github"
+    reuseGitlabToken: true
+```
+
+See the [admin guide](/docs/guide-admin.md#gitlab-oauth-mapper) for the GitLab requirements.
 
 ### External Access
 

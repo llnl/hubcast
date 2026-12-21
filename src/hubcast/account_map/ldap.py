@@ -9,7 +9,7 @@ import ldap.sasl
 from hubcast.exceptions import HubcastError
 from hubcast.retry import retry_async
 
-from .abc import AccountMap
+from .abc import AccountMap, SourceUser
 
 log = logging.getLogger(__name__)
 
@@ -91,7 +91,7 @@ class LDAPMap(AccountMap):
         self.bind_password = bind_password
         self.timeout = timeout
 
-    async def __call__(self, source_user: str) -> str | None:
+    async def __call__(self, source_user: SourceUser) -> str | None:
         """
         Async wrapper around the blocking python-ldap lookup; runs it in a
         thread to keep the event loop free. Retries on transient LDAP errors.
@@ -101,7 +101,7 @@ class LDAPMap(AccountMap):
 
         try:
             return await retry_async(
-                lambda: asyncio.to_thread(self._query, source_user),
+                lambda: asyncio.to_thread(self._query, source_user.login),
                 RETRYABLE_ERRORS,
                 name="LDAP query",
             )
@@ -109,7 +109,7 @@ class LDAPMap(AccountMap):
             raise HubcastError(
                 f"LDAP query failed: {type(e).__name__}: {e}",
                 base=self.search_base,
-                filterstr=f"({self.input_attr}={source_user})",
+                filterstr=f"({self.input_attr}={source_user.login})",
             ) from e
 
     def _query(self, source_user: str) -> str | None:
